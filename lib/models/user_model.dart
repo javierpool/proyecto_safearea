@@ -50,4 +50,27 @@ class UserModel {
 
   /// Verificar si el usuario puede moderar (es admin o tiene permisos especiales)
   bool canModerate() => isAdmin;
+
+  /// Crear una copia del usuario con nuevos valores
+  UserModel copyWith({
+    String? id,
+    String? email,
+    String? name,
+    String? phone,
+    String? profileImage,
+    DateTime? createdAt,
+    String? role,
+    bool? isActive,
+  }) {
+    return UserModel(
+      id: id ?? this.id,
+      email: email ?? this.email,
+      name: name ?? this.name,
+      phone: phone ?? this.phone,
+      profileImage: profileImage ?? this.profileImage,
+      createdAt: createdAt ?? this.createdAt,
+      role: role ?? this.role,
+      isActive: isActive ?? this.isActive,
+    );
+  }
 }

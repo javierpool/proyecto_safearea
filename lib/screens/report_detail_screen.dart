@@ -99,6 +99,9 @@ class ReportDetailScreen extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final textTheme = theme.textTheme;
     final bool isOwner = authService.currentUser?.id == report.userId;
+    final bool isAdmin = authService.currentUser?.isAdmin ?? false;
+    // RF-17: Los administradores pueden moderar cualquier reporte
+    final bool canModerate = isAdmin || isOwner;
 
     return Scaffold(
       appBar: AppBar(
@@ -336,14 +339,35 @@ class ReportDetailScreen extends StatelessWidget {
             ),
             const Divider(),
 
-            // Gestión de estados (RF-07)
-            if (isOwner) ...[
+            // RF-17: Gestión de estados - Moderación (admins pueden moderar cualquier reporte)
+            if (canModerate) ...[
               const SizedBox(height: 12),
-              Text(
-                'Cambiar Estado:',
-                style: textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+              Row(
+                children: [
+                  Text(
+                    'Cambiar Estado:',
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (isAdmin && !isOwner) ...[
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'Moderación',
+                        style: textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onPrimaryContainer,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
               const SizedBox(height: 12),
               Wrap(

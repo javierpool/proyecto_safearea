@@ -115,7 +115,7 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // Grid de funcionalidades
+            // Grid de funcionalidades según rol
             Expanded(
               child: GridView(
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -124,99 +124,7 @@ class HomeScreen extends StatelessWidget {
                   mainAxisSpacing: 16,
                   childAspectRatio: 1.2,
                 ),
-                children: [
-                  // Reportes de Incidentes
-                  _buildFeatureCard(
-                    icon: Icons.report,
-                    title: 'Reportes',
-                    subtitle: 'Ver y crear reportes',
-                    color: colorScheme.primary,
-                    context: context,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const ReportsScreen()),
-                      );
-                    },
-                  ),
-
-                  // Chat Grupal
-                  _buildFeatureCard(
-                    icon: Icons.chat,
-                    title: 'Chat',
-                    subtitle: 'Grupos de chat',
-                    color: colorScheme.tertiary,
-                    context: context,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const ChatGroupsScreen(),
-                        ),
-                      );
-                    },
-                  ),
-
-                  // Usuarios
-                  _buildFeatureCard(
-                    icon: Icons.group,
-                    title: 'Usuarios',
-                    subtitle: 'Lista de usuarios',
-                    color: colorScheme.secondary,
-                    context: context,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const UsersScreen()),
-                      );
-                    },
-                  ),
-
-                  // Dashboard (RF-15)
-                  _buildFeatureCard(
-                    icon: Icons.analytics,
-                    title: 'Dashboard',
-                    subtitle: 'Estadísticas y actividad',
-                    color: colorScheme.primary,
-                    context: context,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const DashboardScreen()),
-                      );
-                    },
-                  ),
-
-                  // Mi Perfil
-                  _buildFeatureCard(
-                    icon: Icons.person,
-                    title: 'Mi Perfil',
-                    subtitle: 'Gestionar cuenta',
-                    color: colorScheme.secondary,
-                    context: context,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const ProfileScreen()),
-                      );
-                    },
-                  ),
-
-                  // Configuración
-                  _buildFeatureCard(
-                    icon: Icons.settings,
-                    title: 'Configuración',
-                    subtitle: 'Ajustes básicos',
-                    color: colorScheme.onSurfaceVariant,
-                    context: context,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const SettingsScreen()),
-                      );
-                    },
-                  ),
-                ],
+                children: _buildFeaturesByRole(context, authService, colorScheme),
               ),
             ),
 
@@ -279,6 +187,155 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Construye las funcionalidades según el rol del usuario
+  List<Widget> _buildFeaturesByRole(
+    BuildContext context,
+    AuthService authService,
+    ColorScheme colorScheme,
+  ) {
+    final isAdmin = authService.currentUser?.isAdmin ?? false;
+
+    if (isAdmin) {
+      // ADMINISTRADOR: Panel de Administración (RF-15, RF-16, RF-17, RF-18)
+      return [
+        // Dashboard (RF-15)
+        _buildFeatureCard(
+          icon: Icons.analytics,
+          title: 'Dashboard',
+          subtitle: 'Estadísticas y actividad',
+          color: colorScheme.primary,
+          context: context,
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const DashboardScreen()),
+            );
+          },
+        ),
+        // Gestión de Usuarios (RF-16)
+        _buildFeatureCard(
+          icon: Icons.group,
+          title: 'Usuarios',
+          subtitle: 'Gestión de usuarios',
+          color: colorScheme.secondary,
+          context: context,
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const UsersScreen()),
+            );
+          },
+        ),
+        // Moderación de Reportes (RF-17)
+        _buildFeatureCard(
+          icon: Icons.report,
+          title: 'Reportes',
+          subtitle: 'Moderar reportes',
+          color: colorScheme.error,
+          context: context,
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const ReportsScreen()),
+            );
+          },
+        ),
+        // Configuración de App (RF-18)
+        _buildFeatureCard(
+          icon: Icons.settings,
+          title: 'Configuración',
+          subtitle: 'Ajustes de la app',
+          color: colorScheme.onSurfaceVariant,
+          context: context,
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const SettingsScreen()),
+            );
+          },
+        ),
+        // Chat (también disponible para admins)
+        _buildFeatureCard(
+          icon: Icons.chat,
+          title: 'Chat',
+          subtitle: 'Grupos de chat',
+          color: colorScheme.tertiary,
+          context: context,
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const ChatGroupsScreen(),
+              ),
+            );
+          },
+        ),
+        // Mi Perfil
+        _buildFeatureCard(
+          icon: Icons.person,
+          title: 'Mi Perfil',
+          subtitle: 'Gestionar cuenta',
+          color: colorScheme.secondary,
+          context: context,
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const ProfileScreen()),
+            );
+          },
+        ),
+      ];
+    } else {
+      // USUARIO: Gestión de Reportes (RF-05, RF-06, RF-07, RF-08, RF-09) + Chat Comunitario (RF-10, RF-11, RF-12, RF-13, RF-14)
+      return [
+        // Reportes (RF-05: Crear, RF-06: Categorización, RF-07: Gestión estados, RF-08: Edición, RF-09: Listado)
+        _buildFeatureCard(
+          icon: Icons.report,
+          title: 'Reportes',
+          subtitle: 'Crear y gestionar reportes',
+          color: colorScheme.primary,
+          context: context,
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const ReportsScreen()),
+            );
+          },
+        ),
+        // Chat Grupal (RF-10)
+        _buildFeatureCard(
+          icon: Icons.chat,
+          title: 'Chat',
+          subtitle: 'Grupos de chat',
+          color: colorScheme.tertiary,
+          context: context,
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const ChatGroupsScreen(),
+              ),
+            );
+          },
+        ),
+        // Mi Perfil
+        _buildFeatureCard(
+          icon: Icons.person,
+          title: 'Mi Perfil',
+          subtitle: 'Gestionar cuenta',
+          color: colorScheme.secondary,
+          context: context,
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const ProfileScreen()),
+            );
+          },
+        ),
+      ];
+    }
   }
 
   Widget _buildFeatureCard({

@@ -25,6 +25,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget build(BuildContext context) {
     final reportService = Provider.of<ReportService>(context);
     final auth = Provider.of<AuthService>(context);
+    final isAdmin = auth.currentUser?.isAdmin ?? false;
 
     return Scaffold(
       appBar: AppBar(
@@ -34,34 +35,38 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ),
         elevation: 0,
         actions: [
-          IconButton(
-            tooltip: 'Crear datos de prueba',
-            icon: const Icon(Icons.cloud_upload),
-            onPressed: () async {
-              final confirm = await showDialog<bool>(
-                context: context,
-                builder: (_) => AlertDialog(
-                  title: const Text('Sembrar datos de prueba'),
-                  content: const Text('Se crearán 5 reportes (uno por tipo) con ubicación "Tacna, Tacna, Tacna". ¿Continuar?'),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-                    TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Crear')),
-                  ],
-                ),
-              );
-              if (confirm == true) {
-                if (!context.mounted) return;
-                final err = await Provider.of<ReportService>(context, listen: false)
-                    .seedSampleReports(userId: auth.currentUser!.id);
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(err ?? 'Reportes de prueba creados')),
+          // RF-17: Solo administradores pueden usar herramientas de moderación/desarrollo
+          if (isAdmin)
+            IconButton(
+              tooltip: 'Crear datos de prueba',
+              icon: const Icon(Icons.cloud_upload),
+              onPressed: () async {
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => AlertDialog(
+                    title: const Text('Sembrar datos de prueba'),
+                    content: const Text('Se crearán 5 reportes (uno por tipo) con ubicación "Tacna, Tacna, Tacna". ¿Continuar?'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+                      TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Crear')),
+                    ],
+                  ),
                 );
-              }
-            },
-          ),
+                if (confirm == true) {
+                  if (!context.mounted) return;
+                  final err = await Provider.of<ReportService>(context, listen: false)
+                      .seedSampleReports(userId: auth.currentUser!.id);
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(err ?? 'Reportes de prueba creados')),
+                  );
+                }
+              },
+            ),
+          // RF-05: Todos los usuarios pueden crear reportes
           IconButton(
             icon: const Icon(Icons.add),
+            tooltip: 'Crear reporte',
             onPressed: () {
               Navigator.push(
                 context,

@@ -31,12 +31,80 @@ class UsersScreen extends StatelessWidget {
     }
   }
 
+  // Cambiar rol de un usuario (solo administradores)
+  Future<void> _changeUserRole(BuildContext context, String userId, String currentRole) async {
+    final newRole = currentRole == 'admin' ? 'user' : 'admin';
+    final authService = Provider.of<AuthService>(context, listen: false);
+    
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: Text('Cambiar Rol'),
+          content: Text(
+            '¿Deseas cambiar el rol de este usuario a "${newRole == 'admin' ? 'Administrador' : 'Usuario'}"?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(
+                'Cambiar',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm == true) {
+      final error = await authService.changeUserRole(userId, newRole);
+      if (!context.mounted) return;
+      
+      if (error == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Rol cambiado a ${newRole == 'admin' ? 'Administrador' : 'Usuario'}',
+            ),
+            backgroundColor: Colors.green,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final authService = Provider.of<AuthService>(context);
     final currentUser = authService.currentUser;
+
+    // RF-16: Solo administradores pueden acceder a la Gestión de Usuarios
+    if (currentUser == null || !currentUser.isAdmin) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Gestión de Usuarios'),
+          elevation: 0,
+        ),
+        body: const _AccessDeniedWidget(
+          message: 'Solo los administradores pueden gestionar usuarios.',
+        ),
+      );
+    }
+
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -227,13 +295,32 @@ class UsersScreen extends StatelessWidget {
           ],
         ),
         trailing: !isCurrentUser && isAdmin
-            ? IconButton(
-                icon: Icon(
-                  isActive ? Icons.block : Icons.check_circle,
-                  color: isActive ? Colors.orange : Colors.green,
-                ),
-                tooltip: isActive ? 'Desactivar usuario' : 'Activar usuario',
-                onPressed: () => onToggleStatus(context, userId, isActive),
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Botón para cambiar rol
+                  IconButton(
+                    icon: Icon(
+                      role == 'admin' ? Icons.admin_panel_settings : Icons.person,
+                      color: role == 'admin' 
+                          ? colorScheme.primary 
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    tooltip: role == 'admin' 
+                        ? 'Quitar privilegios de administrador' 
+                        : 'Hacer administrador',
+                    onPressed: () => _changeUserRole(context, userId, role),
+                  ),
+                  // Botón para cambiar estado
+                  IconButton(
+                    icon: Icon(
+                      isActive ? Icons.block : Icons.check_circle,
+                      color: isActive ? Colors.orange : Colors.green,
+                    ),
+                    tooltip: isActive ? 'Desactivar usuario' : 'Activar usuario',
+                    onPressed: () => onToggleStatus(context, userId, isActive),
+                  ),
+                ],
               )
             : null,
       ),
@@ -241,4 +328,48 @@ class UsersScreen extends StatelessWidget {
   }
 }
 
+// Widget para mostrar acceso denegado
+class _AccessDeniedWidget extends StatelessWidget {
+  final String message;
+
+  const _AccessDeniedWidget({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.lock_outline,
+              size: 64,
+              color: colorScheme.error,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Acceso Denegado',
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: colorScheme.error,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 

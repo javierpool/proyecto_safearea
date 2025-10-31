@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -13,25 +14,104 @@ class AuthService with ChangeNotifier {
   
   UserModel? _currentUser; 
   bool _isLoading = false;
+  StreamSubscription<DocumentSnapshot>? _userSubscription;
 
   UserModel? get currentUser => _currentUser; 
   bool get isLoading => _isLoading;
 
   AuthService() {
     _loadCurrentUser();
+    // Escuchar cambios de autenticación de Firebase
+    _auth.authStateChanges().listen((User? user) {
+      if (user == null) {
+        _stopListeningToUser();
+        _currentUser = null;
+        notifyListeners();
+      } else {
+        _startListeningToUser(user.uid);
+      }
+    });
   }
 
+  /// Cargar usuario desde SharedPreferences (para inicio rápido)
   Future<void> _loadCurrentUser() async {
     final prefs = await SharedPreferences.getInstance();
     final userId = prefs.getString('userId');
     
     if (userId != null) {
-      final userDoc = await _firestore.collection('users').doc(userId).get();
-      if (userDoc.exists) {
-        _currentUser = UserModel.fromMap(userDoc.data()!); 
-        notifyListeners();
+      try {
+        final userDoc = await _firestore.collection('users').doc(userId).get();
+        if (userDoc.exists && userDoc.data() != null) {
+          _currentUser = UserModel.fromMap(userDoc.data()!); 
+          notifyListeners();
+          // Iniciar listener para sincronización en tiempo real
+          _startListeningToUser(userId);
+        }
+      } catch (e) {
+        debugPrint('Error cargando usuario: $e');
       }
     }
+  }
+
+  /// Iniciar listener para sincronización en tiempo real del usuario
+  void _startListeningToUser(String userId) {
+    _stopListeningToUser(); // Cancelar listener anterior si existe
+    
+    _userSubscription = _firestore
+        .collection('users')
+        .doc(userId)
+        .snapshots()
+        .listen(
+      (DocumentSnapshot doc) {
+        if (doc.exists && doc.data() != null) {
+          try {
+            final updatedUser = UserModel.fromMap(doc.data() as Map<String, dynamic>);
+            // Solo actualizar si el rol cambió o si es la primera carga
+            if (_currentUser == null || _currentUser!.role != updatedUser.role || _currentUser!.id != updatedUser.id) {
+              _currentUser = updatedUser;
+              debugPrint('Usuario sincronizado desde Firebase. Rol: ${updatedUser.role}');
+              notifyListeners();
+            } else {
+              // Actualizar otros campos que puedan haber cambiado
+              _currentUser = updatedUser;
+              notifyListeners();
+            }
+          } catch (e) {
+            debugPrint('Error parseando usuario desde Firebase: $e');
+          }
+        }
+      },
+      onError: (error) {
+        debugPrint('Error en listener de usuario: $error');
+      },
+    );
+  }
+
+  /// Detener listener del usuario
+  void _stopListeningToUser() {
+    _userSubscription?.cancel();
+    _userSubscription = null;
+  }
+
+  /// Recargar usuario desde Firebase (útil después de cambios)
+  Future<void> refreshCurrentUser() async {
+    if (_currentUser == null) return;
+    
+    try {
+      final userDoc = await _firestore.collection('users').doc(_currentUser!.id).get();
+      if (userDoc.exists && userDoc.data() != null) {
+        _currentUser = UserModel.fromMap(userDoc.data()!);
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('Error refrescando usuario: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _stopListeningToUser();
+    super.dispose();
   }
 
   Future<String?> register(String email, String password, String name, String? phone) async {
@@ -58,6 +138,9 @@ class AuthService with ChangeNotifier {
       
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('userId', user.id);
+
+      // Iniciar listener para sincronización en tiempo real del rol
+      _startListeningToUser(user.id);
 
       // Finalizar registro inmediatamente (no esperar inicializaciones pesadas)
       _isLoading = false;
@@ -110,6 +193,9 @@ class AuthService with ChangeNotifier {
       // Persistir usuario
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('userId', _currentUser!.id);
+
+      // Iniciar listener para sincronización en tiempo real del rol
+      _startListeningToUser(_currentUser!.id);
 
       // Finalizar login inmediatamente (no esperar inicializaciones pesadas)
       _isLoading = false;
@@ -227,6 +313,40 @@ class AuthService with ChangeNotifier {
       await _firestore.collection('users').doc(_currentUser!.id).update({
         'lastLogin': DateTime.now(),
       });
+    }
+  }
+
+  /// Cambiar el rol de un usuario (solo administradores)
+  Future<String?> changeUserRole(String userId, String newRole) async {
+    try {
+      if (_currentUser == null || !_currentUser!.isAdmin) {
+        return 'No tienes permisos para cambiar roles';
+      }
+
+      if (userId == _currentUser!.id) {
+        return 'No puedes cambiar tu propio rol';
+      }
+
+      // Validar que el rol sea válido
+      if (newRole != 'user' && newRole != 'admin') {
+        return 'Rol inválido. Debe ser "user" o "admin"';
+      }
+
+      // Actualizar rol en Firestore
+      await _firestore.collection('users').doc(userId).update({
+        'role': newRole,
+      });
+
+      // El listener en tiempo real actualizará automáticamente el estado
+      // Pero forzamos una actualización inmediata si es el usuario actual
+      if (userId == _currentUser!.id) {
+        await refreshCurrentUser();
+      }
+
+      debugPrint('Rol cambiado en Firebase: $userId -> $newRole');
+      return null;
+    } catch (e) {
+      return 'Error al cambiar rol: $e';
     }
   }
 }
