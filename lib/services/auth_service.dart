@@ -2,7 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/user_model.dart'; 
+import '../models/user_model.dart';
+import 'notification_service.dart';
+import 'local_notification_listener.dart';
+import 'chat_service.dart'; 
 
 class AuthService with ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -56,8 +59,13 @@ class AuthService with ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('userId', user.id);
 
+      // Finalizar registro inmediatamente (no esperar inicializaciones pesadas)
       _isLoading = false;
       notifyListeners();
+
+      // Inicializar servicios en segundo plano (no bloquean el registro)
+      _initializeServicesInBackground(user.id);
+
       return null;
     } on FirebaseAuthException catch (e) {
       _isLoading = false;
@@ -99,12 +107,17 @@ class AuthService with ChangeNotifier {
         _currentUser = UserModel.fromMap(userDoc.data()!);
       }
 
-      // Persistir y finalizar
+      // Persistir usuario
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('userId', _currentUser!.id);
 
+      // Finalizar login inmediatamente (no esperar inicializaciones pesadas)
       _isLoading = false;
       notifyListeners();
+
+      // Inicializar servicios en segundo plano (no bloquean el login)
+      _initializeServicesInBackground(_currentUser!.id);
+
       return null;
     } on FirebaseAuthException catch (e) {
       _isLoading = false;
@@ -117,9 +130,43 @@ class AuthService with ChangeNotifier {
     }
   }
 
+  /// Inicializar servicios en segundo plano para no bloquear el login
+  void _initializeServicesInBackground(String userId) {
+    // Ejecutar en segundo plano sin bloquear
+    Future.microtask(() async {
+      try {
+        // Inicializar notificaciones
+        await NotificationService().initialize(userId);
+        // Inicializar listener de notificaciones locales
+        await LocalNotificationListener.instance.initialize(userId);
+      } catch (e) {
+        debugPrint('Error inicializando notificaciones: $e');
+      }
+      
+      // Inicializar zonas predefinidas de chat
+      try {
+        final chatService = ChatService();
+        await chatService.initializePredefinedZones();
+      } catch (e) {
+        debugPrint('Error inicializando zonas predefinidas: $e');
+      }
+    });
+  }
+
   Future<void> logout() async {
     try {
+      final userId = _currentUser?.id;
       await _auth.signOut();
+      
+      // Limpiar token de notificaciones
+      if (userId != null) {
+        try {
+          await NotificationService().unsubscribe(userId);
+        } catch (e) {
+          debugPrint('Error limpiando notificaciones: $e');
+        }
+      }
+      
       _currentUser = null;
       
       final prefs = await SharedPreferences.getInstance();
@@ -127,7 +174,7 @@ class AuthService with ChangeNotifier {
       
       notifyListeners();
     } catch (e) {
-      print('Error al cerrar sesión: $e');
+      debugPrint('Error al cerrar sesión: $e');
     }
   }
 
@@ -142,6 +189,8 @@ class AuthService with ChangeNotifier {
         phone: phone,
         profileImage: profileImage ?? _currentUser!.profileImage,
         createdAt: _currentUser!.createdAt,
+        role: _currentUser!.role, // RF-16: Mantener role
+        isActive: _currentUser!.isActive, // RF-16: Mantener estado activo
       );
 
       await _firestore.collection('users').doc(_currentUser!.id).update({
@@ -167,7 +216,7 @@ class AuthService with ChangeNotifier {
       }
       return null;
     } catch (e) {
-      print('Error getting user: $e');
+      debugPrint('Error getting user: $e');
       return null;
     }
   }

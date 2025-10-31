@@ -3,9 +3,10 @@ import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import 'profile_screen.dart';
 import 'reports_screen.dart';
-import 'chat_screen.dart';
+import 'chat_groups_screen.dart';
 import 'users_screen.dart';
 import 'settings_screen.dart';
+import 'dashboard_screen.dart';
 import 'login_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -14,12 +15,14 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final authService = Provider.of<AuthService>(context);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('SafeArea'),
-        backgroundColor: Colors.blue.shade700,
-        foregroundColor: Colors.white,
+        elevation: 0,
         actions: [
           IconButton(
             icon: const Icon(Icons.person),
@@ -43,34 +46,53 @@ class HomeScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header de bienvenida
-            Card(
+            // Header de bienvenida con azul claro
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colorScheme.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
+                boxShadow: [
+                  BoxShadow(
+                    color: colorScheme.shadow.withValues(alpha: 0.05),
+                    blurRadius: 15,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
               child: Padding(
-                padding: const EdgeInsets.all(16.0),
+                padding: const EdgeInsets.all(20.0),
                 child: Row(
                   children: [
-                    const CircleAvatar(
-                      radius: 30,
-                      child: Icon(Icons.security, size: 30),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer.withValues(alpha: 0.5),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: colorScheme.primary, width: 2),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Icon(Icons.security, size: 32, color: colorScheme.primary),
+                      ),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'Hola, ${authService.currentUser?.name ?? 'Usuario'}',
-                            style: const TextStyle(
-                              fontSize: 18,
+                            style: (textTheme.titleLarge ?? const TextStyle()).copyWith(
                               fontWeight: FontWeight.bold,
+                              color: colorScheme.onSurface,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             authService.currentUser?.email ?? '',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Colors.grey[600],
+                            style: (textTheme.bodyMedium ?? const TextStyle()).copyWith(
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -81,17 +103,17 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
 
             // Título de sección
-            const Text(
+            Text(
               'Funcionalidades',
-              style: TextStyle(
-                fontSize: 20,
+              style: (textTheme.titleLarge ?? const TextStyle()).copyWith(
                 fontWeight: FontWeight.bold,
+                color: colorScheme.onSurface,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
             // Grid de funcionalidades
             Expanded(
@@ -108,7 +130,8 @@ class HomeScreen extends StatelessWidget {
                     icon: Icons.report,
                     title: 'Reportes',
                     subtitle: 'Ver y crear reportes',
-                    color: Colors.blue,
+                    color: colorScheme.primary,
+                    context: context,
                     onTap: () {
                       Navigator.push(
                         context,
@@ -117,16 +140,19 @@ class HomeScreen extends StatelessWidget {
                     },
                   ),
 
-                  // Chat Comunitario (Próximamente)
+                  // Chat Grupal
                   _buildFeatureCard(
                     icon: Icons.chat,
                     title: 'Chat',
-                    subtitle: 'Mensajería comunitaria',
-                    color: Colors.green,
+                    subtitle: 'Grupos de chat',
+                    color: colorScheme.tertiary,
+                    context: context,
                     onTap: () {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (context) => const ChatScreen()),
+                        MaterialPageRoute(
+                          builder: (context) => const ChatGroupsScreen(),
+                        ),
                       );
                     },
                   ),
@@ -136,7 +162,8 @@ class HomeScreen extends StatelessWidget {
                     icon: Icons.group,
                     title: 'Usuarios',
                     subtitle: 'Lista de usuarios',
-                    color: Colors.indigo,
+                    color: colorScheme.secondary,
+                    context: context,
                     onTap: () {
                       Navigator.push(
                         context,
@@ -145,14 +172,18 @@ class HomeScreen extends StatelessWidget {
                     },
                   ),
 
-                  // Estadísticas (Próximamente)
+                  // Dashboard (RF-15)
                   _buildFeatureCard(
                     icon: Icons.analytics,
-                    title: 'Estadísticas',
-                    subtitle: 'Próximamente',
-                    color: Colors.purple,
+                    title: 'Dashboard',
+                    subtitle: 'Estadísticas y actividad',
+                    color: colorScheme.primary,
+                    context: context,
                     onTap: () {
-                      _showComingSoonDialog(context, 'Estadísticas');
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const DashboardScreen()),
+                      );
                     },
                   ),
 
@@ -161,7 +192,8 @@ class HomeScreen extends StatelessWidget {
                     icon: Icons.person,
                     title: 'Mi Perfil',
                     subtitle: 'Gestionar cuenta',
-                    color: Colors.red,
+                    color: colorScheme.secondary,
+                    context: context,
                     onTap: () {
                       Navigator.push(
                         context,
@@ -175,7 +207,8 @@ class HomeScreen extends StatelessWidget {
                     icon: Icons.settings,
                     title: 'Configuración',
                     subtitle: 'Ajustes básicos',
-                    color: Colors.grey,
+                    color: colorScheme.onSurfaceVariant,
+                    context: context,
                     onTap: () {
                       Navigator.push(
                         context,
@@ -187,35 +220,52 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
-            // Información rápida
-            Card(
-              color: Colors.blue.shade50,
+            // Información rápida con estilo moderno
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colorScheme.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: colorScheme.primary.withValues(alpha: 0.3),
+                  width: 1,
+                ),
+              ),
               child: Padding(
-                padding: const EdgeInsets.all(12.0),
+                padding: const EdgeInsets.all(16),
                 child: Row(
                   children: [
-                    Icon(Icons.info, color: Colors.blue.shade700),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer.withValues(alpha: 0.5),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: colorScheme.primary, width: 2),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Icon(Icons.info, color: colorScheme.primary, size: 20),
+                      ),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'SafeArea Community',
-                            style: TextStyle(
-                              fontSize: 14,
+                            style: (textTheme.titleSmall ?? const TextStyle()).copyWith(
                               fontWeight: FontWeight.bold,
-                              color: Colors.blue.shade700,
+                              color: colorScheme.primary,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             'Mantente informado sobre la seguridad de tu comunidad',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.blue.shade600,
+                            style: (textTheme.bodySmall ?? const TextStyle()).copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                              height: 1.4,
                             ),
                           ),
                         ],
@@ -237,42 +287,60 @@ class HomeScreen extends StatelessWidget {
     required String subtitle,
     required Color color,
     required VoidCallback onTap,
+    required BuildContext context,
   }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    
     return Card(
-      elevation: 2,
+      elevation: 0,
+      color: colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: colorScheme.outlineVariant, width: 1),
+      ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.all(16),
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
+              DecoratedBox(
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.1),
+                  color: colorScheme.primaryContainer.withValues(alpha: 0.5),
                   shape: BoxShape.circle,
+                  border: Border.all(color: colorScheme.primary, width: 2),
                 ),
-                child: Icon(icon, color: color, size: 24),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Icon(icon, color: colorScheme.primary, size: 28),
+                ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               Text(
                 title,
-                style: const TextStyle(
-                  fontSize: 16,
+                style: (textTheme.titleMedium ?? const TextStyle()).copyWith(
                   fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurface,
                 ),
                 textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               Text(
                 subtitle,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey[600],
+                style: (textTheme.bodySmall ?? const TextStyle()).copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  height: 1.2,
                 ),
                 textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
@@ -281,27 +349,10 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  void _showComingSoonDialog(BuildContext context, String feature) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('Próximamente'),
-          content: Text('La funcionalidad "$feature" estará disponible en una próxima actualización.'),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-              child: const Text('OK'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   void _showLogoutDialog(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    
     showDialog(
       context: context,
       builder: (BuildContext context) {
@@ -313,7 +364,7 @@ class HomeScreen extends StatelessWidget {
               onPressed: () {
                 Navigator.of(context).pop();
               },
-              child: const Text('Cancelar'),
+              child: Text('Cancelar'),
             ),
             TextButton(
               onPressed: () {
@@ -324,9 +375,9 @@ class HomeScreen extends StatelessWidget {
                   (route) => false,
                 );
               },
-              child: const Text(
+              child: Text(
                 'Cerrar Sesión',
-                style: TextStyle(color: Colors.red),
+                style: TextStyle(color: colorScheme.error),
               ),
             ),
           ],

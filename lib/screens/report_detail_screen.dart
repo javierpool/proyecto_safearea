@@ -4,6 +4,8 @@ import '../services/auth_service.dart';
 import '../services/report_service.dart';
 import '../models/report_model.dart';
 import 'edit_report_screen.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 class ReportDetailScreen extends StatelessWidget {
   final Report report;
@@ -70,16 +72,20 @@ class ReportDetailScreen extends StatelessWidget {
                 }
               }
             },
-      style: OutlinedButton.styleFrom(
+              style: OutlinedButton.styleFrom(
         side: BorderSide(
-          color: report.status == status ? _getStatusColor(status) : Colors.grey,
+          color: report.status == status 
+              ? _getStatusColor(status) 
+              : Theme.of(context).colorScheme.outlineVariant,
         ),
-        backgroundColor: report.status == status ? _getStatusColor(status).withOpacity(0.1) : null,
+        backgroundColor: report.status == status ? _getStatusColor(status).withValues(alpha: 0.1) : null,
       ),
       child: Text(
         status.replaceAll('_', ' ').toUpperCase(),
         style: TextStyle(
-          color: report.status == status ? _getStatusColor(status) : Colors.grey,
+          color: report.status == status 
+              ? _getStatusColor(status) 
+              : Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
     );
@@ -89,6 +95,9 @@ class ReportDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final authService = Provider.of<AuthService>(context);
     final reportService = Provider.of<ReportService>(context);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
     final bool isOwner = authService.currentUser?.id == report.userId;
 
     return Scaffold(
@@ -146,78 +155,182 @@ class ReportDetailScreen extends StatelessWidget {
             // Header con tipo y estado
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                DecoratedBox(
                   decoration: BoxDecoration(
-                    color: _getStatusColor(report.status).withOpacity(0.1),
+                    color: _getStatusColor(report.status).withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: _getStatusColor(report.status)),
                   ),
-                  child: Text(
-                    report.status.replaceAll('_', ' ').toUpperCase(),
-                    style: TextStyle(
-                      color: _getStatusColor(report.status),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Text(
+                      report.status.replaceAll('_', ' ').toUpperCase(),
+                      style: TextStyle(
+                        color: _getStatusColor(report.status),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 ),
                 const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                DecoratedBox(
                   decoration: BoxDecoration(
-                    color: Colors.grey[200],
+                    color: colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: Text(
-                    _getTypeLabel(report.type).toUpperCase(),
-                    style: const TextStyle(
-                      color: Colors.black87,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Text(
+                      _getTypeLabel(report.type).toUpperCase(),
+                      style: TextStyle(
+                        color: colorScheme.onSurface,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
             // Título
             Text(
               report.title,
-              style: const TextStyle(
-                fontSize: 24,
+              style: textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
 
             // Fecha
             Text(
               'Reportado el ${_formatDate(report.createdAt)}',
-              style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+              style: textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
 
             // Ubicación
             ListTile(
-              leading: const Icon(Icons.location_on, color: Colors.red),
+              leading: Icon(Icons.location_on, color: colorScheme.error),
               title: const Text('Ubicación'),
               subtitle: Text(isOwner ? report.location : _maskedLocation(report.location)),
             ),
+            if (report.latitude != null && report.longitude != null) ...[
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  height: 180,
+                  child: FlutterMap(
+                    options: MapOptions(
+                      initialCenter: LatLng(report.latitude!, report.longitude!),
+                      initialZoom: 15,
+                      interactionOptions: const InteractionOptions(
+                        flags: InteractiveFlag.pinchZoom | InteractiveFlag.drag,
+                      ),
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'com.safearea.app',
+                      ),
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: LatLng(report.latitude!, report.longitude!),
+                            width: 40,
+                            height: 40,
+                            child: Icon(Icons.location_pin, size: 40, color: colorScheme.error),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             const Divider(),
 
             // Descripción
             ListTile(
-              leading: const Icon(Icons.description, color: Colors.blue),
+              leading: Icon(Icons.description, color: colorScheme.primary),
               title: const Text('Descripción'),
               subtitle: Text(report.description),
             ),
             const Divider(),
 
+            // RF-11: Imágenes
+            if (report.images.isNotEmpty) ...[
+              Text(
+                'Imágenes (${report.images.length})',
+                style: textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 200,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: report.images.length,
+                  itemBuilder: (context, index) {
+                    return Container(
+                      margin: const EdgeInsets.only(right: 8),
+                      width: 200,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: GestureDetector(
+                          onTap: () {
+                            // Mostrar imagen en pantalla completa
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => _FullScreenImage(imageUrl: report.images[index]),
+                              ),
+                            );
+                          },
+                          child: Image.network(
+                            report.images[index],
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) {
+                              return Container(
+                                color: colorScheme.surfaceContainerHighest,
+                                child: Icon(
+                                  Icons.broken_image,
+                                  size: 48,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              );
+                            },
+                            loadingBuilder: (context, child, loadingProgress) {
+                              if (loadingProgress == null) return child;
+                              return Center(
+                                child: CircularProgressIndicator(
+                                  value: loadingProgress.expectedTotalBytes != null
+                                      ? loadingProgress.cumulativeBytesLoaded /
+                                          loadingProgress.expectedTotalBytes!
+                                      : null,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Divider(),
+            ],
+
             // Información adicional
             ListTile(
-              leading: const Icon(Icons.info, color: Colors.green),
+              leading: Icon(Icons.info, color: colorScheme.tertiary),
               title: const Text('ID del Reporte'),
               subtitle: Text(report.id),
             ),
@@ -225,12 +338,14 @@ class ReportDetailScreen extends StatelessWidget {
 
             // Gestión de estados (RF-07)
             if (isOwner) ...[
-              const SizedBox(height: 16),
-              const Text(
+              const SizedBox(height: 12),
+              Text(
                 'Cambiar Estado:',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                style: textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 children: [
@@ -239,9 +354,44 @@ class ReportDetailScreen extends StatelessWidget {
                   _buildStatusButton(context, 'resuelto', report, reportService),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+// Widget para mostrar imagen en pantalla completa
+class _FullScreenImage extends StatelessWidget {
+  final String imageUrl;
+
+  const _FullScreenImage({required this.imageUrl});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        iconTheme: const IconThemeData(color: Colors.white),
+      ),
+      body: Center(
+        child: InteractiveViewer(
+          child: Image.network(
+            imageUrl,
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stackTrace) {
+              return const Center(
+                child: Icon(
+                  Icons.broken_image,
+                  color: Colors.white,
+                  size: 64,
+                ),
+              );
+            },
+          ),
         ),
       ),
     );

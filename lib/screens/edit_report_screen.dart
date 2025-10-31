@@ -46,6 +46,7 @@ class _EditReportScreenState extends State<EditReportScreen> {
 
       final error = await reportService.updateReport(updatedReport);
 
+      if (!mounted) return;
       if (error == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Reporte actualizado exitosamente')),
@@ -76,11 +77,45 @@ class _EditReportScreenState extends State<EditReportScreen> {
     }
   }
 
+  String _formatDateTime(DateTime dateTime) {
+    final now = DateTime.now();
+    final difference = now.difference(dateTime);
+    
+    if (difference.inDays > 0) {
+      return '${dateTime.day}/${dateTime.month}/${dateTime.year} a las ${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
+    } else if (difference.inHours > 0) {
+      return 'Hace ${difference.inHours} hora${difference.inHours > 1 ? 's' : ''}';
+    } else if (difference.inMinutes > 0) {
+      return 'Hace ${difference.inMinutes} minuto${difference.inMinutes > 1 ? 's' : ''}';
+    } else {
+      return 'Hace unos momentos';
+    }
+  }
+
+  String _getExpirationMessage(int days, int totalHours) {
+    final remainingHours = totalHours % 24;
+    if (days > 0 && remainingHours > 0) {
+      return 'El plazo de edición expiró hace $days día${days > 1 ? 's' : ''} y $remainingHours hora${remainingHours > 1 ? 's' : ''}';
+    } else if (days > 0) {
+      return 'El plazo de edición expiró hace $days día${days > 1 ? 's' : ''}';
+    } else if (remainingHours > 0) {
+      return 'El plazo de edición expiró hace $remainingHours hora${remainingHours > 1 ? 's' : ''}';
+    } else {
+      return 'El plazo de edición expiró recientemente';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final canEdit = now.difference(widget.report.createdAt).inHours <= 24;
+    final hoursSinceCreation = now.difference(widget.report.createdAt).inHours;
+    final canEdit = hoursSinceCreation <= 24;
     final reportService = Provider.of<ReportService>(context);
+    
+    // Calcular cuándo expiró el plazo de edición
+    final expirationTime = widget.report.createdAt.add(const Duration(hours: 24));
+    final hoursSinceExpiration = now.difference(expirationTime).inHours;
+    final daysSinceExpiration = now.difference(expirationTime).inDays;
 
     return Scaffold(
       appBar: AppBar(
@@ -93,19 +128,35 @@ class _EditReportScreenState extends State<EditReportScreen> {
           child: ListView(
             children: [
               if (!canEdit)
-                const Card(
+                Card(
                   color: Colors.amberAccent,
                   child: Padding(
-                    padding: EdgeInsets.all(12.0),
-                    child: Text(
-                      'Este reporte ya no puede ser editado (límite de 24 horas).',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                    padding: const EdgeInsets.all(12.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Este reporte ya no puede ser editado (límite de 24 horas).',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Creado: ${_formatDateTime(widget.report.createdAt)}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        Text(
+                          expirationTime.isBefore(now)
+                              ? _getExpirationMessage(daysSinceExpiration, hoursSinceExpiration)
+                              : 'Puedes editar hasta: ${expirationTime.day}/${expirationTime.month}/${expirationTime.year} a las ${expirationTime.hour.toString().padLeft(2, '0')}:${expirationTime.minute.toString().padLeft(2, '0')}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               // Tipo de Reporte
               DropdownButtonFormField<String>(
-                value: _selectedType,
+                initialValue: _selectedType,
                 items: _reportTypes.map((type) {
                   return DropdownMenuItem(
                     value: type,

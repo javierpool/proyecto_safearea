@@ -5,6 +5,8 @@ class UserModel {
   final String? phone;
   final String? profileImage;
   final DateTime createdAt;
+  final String role; // 'user' o 'admin'
+  final bool isActive; // RF-16: Estado activo/inactivo
 
   UserModel({
     required this.id,
@@ -13,6 +15,8 @@ class UserModel {
     this.phone,
     this.profileImage,
     required this.createdAt,
+    this.role = 'user', // Por defecto es usuario normal
+    this.isActive = true, // RF-16: Por defecto activo
   });
 
   Map<String, dynamic> toMap() {
@@ -23,6 +27,8 @@ class UserModel {
       'phone': phone,
       'profileImage': profileImage,
       'createdAt': createdAt.toIso8601String(),
+      'role': role,
+      'isActive': isActive, // RF-16
     };
   }
 
@@ -34,6 +40,14 @@ class UserModel {
       phone: map['phone'],
       profileImage: map['profileImage'],
       createdAt: DateTime.parse(map['createdAt']),
+      role: map['role'] ?? 'user', // Compatibilidad: si no tiene role, es 'user'
+      isActive: map['isActive'] ?? true, // RF-16: Compatibilidad, por defecto activo
     );
   }
+
+  /// Verificar si el usuario es administrador
+  bool get isAdmin => role == 'admin';
+
+  /// Verificar si el usuario puede moderar (es admin o tiene permisos especiales)
+  bool canModerate() => isAdmin;
 }

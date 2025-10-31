@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class Report {
   final String id;
   final String userId;
@@ -11,6 +13,8 @@ class Report {
   final DateTime updatedAt;
   final List<String> verifiedBy;
   final bool isActive;
+  final double? latitude; // opcional
+  final double? longitude; // opcional
 
   Report({
     required this.id,
@@ -25,6 +29,8 @@ class Report {
     required this.updatedAt,
     required this.verifiedBy,
     required this.isActive,
+    this.latitude,
+    this.longitude,
   });
 
   Map<String, dynamic> toMap() {
@@ -41,6 +47,8 @@ class Report {
       'updatedAt': updatedAt.toIso8601String(),
       'verifiedBy': verifiedBy,
       'isActive': isActive,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
     };
   }
 
@@ -54,10 +62,12 @@ class Report {
       location: map['location'],
       status: map['status'],
       images: List<String>.from(map['images']),
-      createdAt: DateTime.parse(map['createdAt']),
-      updatedAt: DateTime.parse(map['updatedAt']),
+      createdAt: _parseDate(map['createdAt']),
+      updatedAt: _parseDate(map['updatedAt']),
       verifiedBy: List<String>.from(map['verifiedBy']),
       isActive: map['isActive'],
+      latitude: (map['latitude'] is num) ? (map['latitude'] as num).toDouble() : null,
+      longitude: (map['longitude'] is num) ? (map['longitude'] as num).toDouble() : null,
     );
   }
 
@@ -71,6 +81,8 @@ class Report {
     DateTime? updatedAt,
     List<String>? verifiedBy,
     bool? isActive,
+    double? latitude,
+    double? longitude,
   }) {
     return Report(
       id: id,
@@ -85,6 +97,44 @@ class Report {
       updatedAt: updatedAt ?? this.updatedAt,
       verifiedBy: verifiedBy ?? this.verifiedBy,
       isActive: isActive ?? this.isActive,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
     );
   }
+}
+
+DateTime _parseDate(dynamic v) {
+  if (v == null) return DateTime.now();
+  
+  // Si es String, parsearlo
+  if (v is String) {
+    try {
+      return DateTime.parse(v);
+    } catch (_) {
+      return DateTime.now();
+    }
+  }
+  
+  // Si es Timestamp de Firestore
+  try {
+    if (v is Timestamp) {
+      return v.toDate();
+    }
+    // Intentar llamar toDate() si existe
+    final toDate = v.toDate;
+    if (toDate is Function) {
+      return toDate() as DateTime;
+    }
+  } catch (_) {
+    // Si falla, intentar como número (milliseconds)
+    if (v is num) {
+      try {
+        return DateTime.fromMillisecondsSinceEpoch(v.toInt());
+      } catch (_) {
+        return DateTime.now();
+      }
+    }
+  }
+  
+  return DateTime.now();
 }

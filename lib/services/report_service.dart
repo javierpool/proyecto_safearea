@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/report_model.dart';
+import 'notification_service.dart';
 
 class ReportService with ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -19,28 +20,42 @@ class ReportService with ChangeNotifier {
     required String title,
     required String description,
     required String location,
+    double? latitude,
+    double? longitude,
+    List<String>? images, // RF-11: Soporte para imágenes
   }) async {
     try {
       _isLoading = true;
       notifyListeners();
 
       final docRef = _firestore.collection('reports').doc();
-      final report = Report(
-        id: docRef.id,
-        userId: userId,
-        type: type,
-        title: title,
-        description: description,
-        location: location,
-        status: 'activo',
-        images: [],
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
-        verifiedBy: [],
-        isActive: true,
-      );
+      // Usar timestamp ISO para evitar problemas con índices
+      final now = DateTime.now();
+      await docRef.set({
+        'id': docRef.id,
+        'userId': userId,
+        'type': type,
+        'title': title,
+        'description': description,
+        'location': location,
+        'status': 'activo',
+        'images': images ?? <String>[], // RF-11: URLs de imágenes
+        'createdAt': now.toIso8601String(), // Guardar como String ISO para evitar problemas con índices
+        'updatedAt': now.toIso8601String(),
+        'verifiedBy': <String>[],
+        'isActive': true,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+      });
 
-      await docRef.set(report.toMap());
+      // Enviar notificación automática a todos los usuarios
+      NotificationService.sendNewReportNotification(
+        reportId: docRef.id,
+        reportTitle: title,
+        reportType: type,
+        creatorUserId: userId,
+        imageUrl: (images?.isNotEmpty ?? false) ? images!.first : null, // RF-11: Primera imagen como preview
+      );
 
       _isLoading = false;
       notifyListeners();
@@ -68,10 +83,14 @@ class ReportService with ChangeNotifier {
       }
 
       final updatedReport = report.copyWith(
-        updatedAt: DateTime.now(),
+        updatedAt: now,
       );
 
-      await _firestore.collection('reports').doc(report.id).update(updatedReport.toMap());
+      // Actualizar con formato ISO para mantener consistencia
+      await _firestore.collection('reports').doc(report.id).update({
+        ...updatedReport.toMap(),
+        'updatedAt': now.toIso8601String(), // Asegurar formato ISO
+      });
 
       _isLoading = false;
       notifyListeners();
@@ -86,10 +105,26 @@ class ReportService with ChangeNotifier {
   // RF-07: Cambiar estado
   Future<String?> changeReportStatus(String reportId, String newStatus) async {
     try {
+      // Obtener el reporte para enviar notificación al dueño
+      final reportDoc = await _firestore.collection('reports').doc(reportId).get();
+      if (reportDoc.exists) {
+        final data = reportDoc.data()!;
+        final report = Report.fromMap(data);
+        
+        // Enviar notificación al dueño del reporte
+        NotificationService.sendReportStatusChangeNotification(
+          reportId: reportId,
+          reportTitle: report.title,
+          newStatus: newStatus,
+          ownerUserId: report.userId,
+          imageUrl: report.images.isNotEmpty ? report.images.first : null,
+        );
+      }
+
+      final now = DateTime.now();
       await _firestore.collection('reports').doc(reportId).update({
         'status': newStatus,
-        // Mantener formato ISO como en toMap()
-        'updatedAt': DateTime.now().toIso8601String(),
+        'updatedAt': now.toIso8601String(), // Mantener formato ISO
       });
       return null;
     } catch (e) {
@@ -99,18 +134,27 @@ class ReportService with ChangeNotifier {
 
   // RF-09: Obtener reportes con filtros
   Stream<QuerySnapshot> getReports({String? typeFilter, String? statusFilter}) {
-    CollectionReference reportsRef = _firestore.collection('reports');
+    final reportsRef = _firestore.collection('reports');
     
     Query query = reportsRef.where('isActive', isEqualTo: true);
 
-    if (typeFilter != null && typeFilter != 'todos') {
-      query = query.where('type', isEqualTo: typeFilter);
-    }
+    // Aplicar filtros
+    // Nota: Si usamos múltiples where + orderBy, Firestore puede requerir índice compuesto
+    // Para evitar esto, aplicamos solo un filtro a la vez si ambos están presentes
+    bool hasTypeFilter = typeFilter != null && typeFilter != 'todos';
+    bool hasStatusFilter = statusFilter != null && statusFilter != 'todos';
 
-    if (statusFilter != null && statusFilter != 'todos') {
+    if (hasTypeFilter && hasStatusFilter) {
+      // Si hay ambos filtros, aplicar solo uno y filtrar el otro en el cliente
+      // Aplicamos typeFilter (más específico) y filtramos status en el cliente
+      query = query.where('type', isEqualTo: typeFilter);
+    } else if (hasTypeFilter) {
+      query = query.where('type', isEqualTo: typeFilter);
+    } else if (hasStatusFilter) {
       query = query.where('status', isEqualTo: statusFilter);
     }
 
+    // Ordenar por createdAt (como String ISO funciona bien)
     return query.orderBy('createdAt', descending: true).snapshots();
   }
 
@@ -133,7 +177,7 @@ class ReportService with ChangeNotifier {
       }
       return null;
     } catch (e) {
-      print('Error getting report: $e');
+      debugPrint('Error getting report: $e');
       return null;
     }
   }
@@ -152,9 +196,10 @@ class ReportService with ChangeNotifier {
   // RF-17: Eliminación lógica de reportes
   Future<String?> softDeleteReport(String reportId) async {
     try {
+      final now = DateTime.now();
       await _firestore.collection('reports').doc(reportId).update({
         'isActive': false,
-        'updatedAt': DateTime.now().toIso8601String(),
+        'updatedAt': now.toIso8601String(),
       });
       return null;
     } catch (e) {
